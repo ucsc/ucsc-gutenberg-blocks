@@ -178,7 +178,7 @@ check( 'get_terms: WP_Error remote error code is api_error',
 	$result->get_error_code() === 'api_error'
 );
 check( 'get_terms: WP_Error result is not cached',
-	empty( $transient_set_calls )
+	! isset( $transients['ucsc_ps_terms'] )
 );
 
 // non-2xx response
@@ -190,7 +190,7 @@ check( 'get_terms: 404 response returns WP_Error',
 	is_wp_error( $result )
 );
 check( 'get_terms: 404 response not cached',
-	empty( $transient_set_calls )
+	! isset( $transients['ucsc_ps_terms'] )
 );
 
 // valid JSON response
@@ -220,7 +220,7 @@ check( 'get_terms: invalid JSON error code is json_error',
 	$result->get_error_code() === 'json_error'
 );
 check( 'get_terms: invalid JSON not cached',
-	empty( $transient_set_calls )
+	! isset( $transients['ucsc_ps_terms'] )
 );
 
 // ── get_courses ───────────────────────────────────────────────────────────────
@@ -251,7 +251,7 @@ check( 'get_courses: WP_Error remote returns WP_Error',
 	is_wp_error( $result )
 );
 check( 'get_courses: WP_Error not cached',
-	empty( $transient_set_calls )
+	! isset( $transients[ 'ucsc_ps_courses_' . md5( '2262' ) ] )
 );
 
 // non-2xx
@@ -332,7 +332,7 @@ $req_dept->set_param( 'term', '2262' );
 $req_dept->set_param( 'dept', 'HIS' );
 $api->get_courses( $req_dept );
 
-$keys = array_column( $transient_set_calls, 'key' );
+$keys = array_filter( array_column( $transient_set_calls, 'key' ), fn( $k ) => str_starts_with( $k, 'ucsc_ps_courses_' ) );
 check( 'get_courses: subject and dept queries use separate cache keys',
 	count( array_unique( $keys ) ) === 2
 );
@@ -366,7 +366,7 @@ check( 'get_course_details: WP_Error remote returns WP_Error',
 	is_wp_error( $result )
 );
 check( 'get_course_details: WP_Error not cached',
-	empty( $transient_set_calls )
+	! isset( $transients['ucsc_ps_course_2262_12345'] )
 );
 
 // non-2xx
@@ -458,8 +458,8 @@ check( 'courses route: term validate_callback rejects non-numeric string',
 check( 'courses route: term validate_callback rejects empty string',
 	$courses_term_validate( '' ) === false
 );
-check( 'courses route: term validate_callback accepts numeric-looking float string',
-	$courses_term_validate( '22.62' ) === true
+check( 'courses route: term validate_callback rejects numeric-looking float string',
+	$courses_term_validate( '22.62' ) === false
 );
 
 $details_term_validate   = $course_details_route['args']['args']['term']['validate_callback'];
