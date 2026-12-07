@@ -11,6 +11,7 @@ PHP_TEST_FILES=(
 	tests/php/CourseDetailTemplateTest.php
 	tests/php/CourseCatalogTest.php
 	tests/php/CourseScheduleAPITest.php
+	tests/php/CourseScheduleApiDosTest.php
 	tests/php/SiteSettingsTest.php
 	tests/php/SiteSettingsAdminTest.php
 	tests/php/PluginWiringTest.php
