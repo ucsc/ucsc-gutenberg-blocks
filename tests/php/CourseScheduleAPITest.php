@@ -228,10 +228,11 @@ check( 'get_terms: invalid JSON not cached',
 // cache hit
 reset_state();
 $api       = new Course_Schedule_API();
-$cache_key = 'ucsc_ps_courses_' . md5( '2262' . '' );
+$cache_key = 'ucsc_ps_courses_' . md5( '2262' . 'subject=HIS' );
 $transients[ $cache_key ] = array( 'courses' => array() );
 $req = new WP_REST_Request();
 $req->set_param( 'term', '2262' );
+$req->set_param( 'subject', 'HIS' );
 $result = $api->get_courses( $req );
 check( 'get_courses: cache hit returns cached data',
 	is_array( $result ) && isset( $result['courses'] )
@@ -246,6 +247,7 @@ $api                 = new Course_Schedule_API();
 $remote_get_response = new WP_Error( 'http_request_failed', 'timeout' );
 $req = new WP_REST_Request();
 $req->set_param( 'term', '2262' );
+$req->set_param( 'subject', 'HIS' );
 $result = $api->get_courses( $req );
 check( 'get_courses: WP_Error remote returns WP_Error',
 	is_wp_error( $result )
@@ -260,17 +262,19 @@ $api                 = new Course_Schedule_API();
 $remote_get_response = err_response( 503 );
 $req = new WP_REST_Request();
 $req->set_param( 'term', '2262' );
+$req->set_param( 'subject', 'HIS' );
 $result = $api->get_courses( $req );
 check( 'get_courses: 503 response returns WP_Error',
 	is_wp_error( $result )
 );
 
-// valid JSON, no filters
+// valid JSON
 reset_state();
 $api                 = new Course_Schedule_API();
 $remote_get_response = ok_response( json_encode( array( 'courses' => array( 'CSE 101' ) ) ) );
 $req = new WP_REST_Request();
 $req->set_param( 'term', '2262' );
+$req->set_param( 'subject', 'CSE' );
 $result = $api->get_courses( $req );
 check( 'get_courses: valid JSON returned',
 	is_array( $result ) && isset( $result['courses'] )
@@ -278,8 +282,25 @@ check( 'get_courses: valid JSON returned',
 check( 'get_courses: valid JSON response cached',
 	! empty( $transient_set_calls )
 );
-check( 'get_courses: no query params — URL has no query string',
-	strpos( $remote_get_calls[0], '?' ) === false
+
+// no subject or dept — the whole term's class list is never fetched
+reset_state();
+$api                 = new Course_Schedule_API();
+$remote_get_response = ok_response( json_encode( array( 'courses' => array( 'CSE 101' ) ) ) );
+$req = new WP_REST_Request();
+$req->set_param( 'term', '2262' );
+$result = $api->get_courses( $req );
+check( 'get_courses: no subject or dept returns WP_Error',
+	is_wp_error( $result ) && $result->get_error_code() === 'missing_filter'
+);
+check( 'get_courses: no subject or dept responds 400',
+	is_wp_error( $result ) && $result->data['status'] === 400
+);
+check( 'get_courses: no subject or dept makes no remote call',
+	count( $remote_get_calls ) === 0
+);
+check( 'get_courses: no subject or dept writes no transient',
+	empty( $transient_set_calls )
 );
 
 // subject param uppercased in URL
@@ -312,6 +333,7 @@ $api                 = new Course_Schedule_API();
 $remote_get_response = ok_response( 'not-json' );
 $req = new WP_REST_Request();
 $req->set_param( 'term', '2262' );
+$req->set_param( 'subject', 'HIS' );
 $result = $api->get_courses( $req );
 check( 'get_courses: invalid JSON returns WP_Error',
 	is_wp_error( $result )
@@ -480,6 +502,40 @@ check( 'course details route: course validate_callback rejects non-numeric strin
 check( 'course details route: course validate_callback rejects non-numeric injection-style input',
 	$details_course_validate( '1; DROP TABLE courses' ) === false
 );
+
+// ── Bounded route params (vuln scan: unbounded class schedule queries) ──────
+
+$courses_pattern = '#^' . $courses_route['route'] . '$#';
+check( 'courses route: accepts a 4-digit term',
+	1 === preg_match( $courses_pattern, '/courses/2262' )
+);
+check( 'courses route: rejects a term longer than 4 digits',
+	0 === preg_match( $courses_pattern, '/courses/22620000' )
+);
+
+$details_pattern = '#^' . $course_details_route['route'] . '$#';
+check( 'course details route: accepts a 5-digit class number',
+	1 === preg_match( $details_pattern, '/course/2262/50222' )
+);
+check( 'course details route: rejects a class number longer than 6 digits',
+	0 === preg_match( $details_pattern, '/course/2262/1234567' )
+);
+
+foreach ( array( 'subject', 'dept' ) as $code_param ) {
+	$code_validate = $courses_route['args']['args'][ $code_param ]['validate_callback'];
+	check( "courses route: $code_param validate_callback accepts a short code",
+		$code_validate( 'CSE' ) === true
+	);
+	check( "courses route: $code_param validate_callback rejects an overlong value",
+		$code_validate( str_repeat( 'A', 17 ) ) === false
+	);
+	check( "courses route: $code_param validate_callback rejects punctuation and whitespace",
+		$code_validate( 'CSE&x=1' ) === false && $code_validate( 'C SE' ) === false
+	);
+	check( "courses route: $code_param validate_callback rejects a non-string",
+		$code_validate( array( 'CSE' ) ) === false
+	);
+}
 
 // ── Done ──────────────────────────────────────────────────────────────────────
 

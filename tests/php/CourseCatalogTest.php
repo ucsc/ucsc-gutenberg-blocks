@@ -387,6 +387,35 @@ check( 'graduate level maps to sort value 3', false !== strpos( $html, 'Graduate
 check( 'upper division level maps to sort value 2', false !== strpos( $html, 'Upper Division<span class="secret">2</span>' ) );
 check( 'unknown level maps to sort value 0 instead of reusing the previous row', false !== strpos( $html, 'Mystery Level<span class="secret">0</span>' ) );
 
+// Vuln scan: feed text is decoded by SimpleXML, so entity-encoded markup must
+// not come back out as live HTML.
+$catalog                 = make_catalog();
+$remote_response['body'] = '<?xml version="1.0"?><catalog><course>'
+	. '<subject>&lt;b&gt;LIT</subject><catalog_nbr>1&lt;i&gt;</catalog_nbr>'
+	. '<title>&lt;script&gt;alert(1)&lt;/script&gt;</title><level>&lt;u&gt;Graduate</level><units>5&lt;s&gt;</units>'
+	. '<description>&lt;img src=x onerror=alert(1)&gt;</description>'
+	. '</course></catalog>';
+$html                    = $catalog->theHTML(
+	array(
+		'subjectOrDept' => 'dept',
+		'department'    => 'lit',
+		'subject'       => '',
+	)
+);
+check( 'course title from the feed is escaped', false === strpos( $html, '<script>' ) && false !== strpos( $html, '&lt;script&gt;alert(1)&lt;/script&gt;' ) );
+check( 'course description from the feed is escaped', false === strpos( $html, '<img' ) && false !== strpos( $html, '&lt;img src=x onerror=alert(1)&gt;' ) );
+check( 'course subject, number, level, and units from the feed are escaped', 1 !== preg_match( '/<(b|i|u|s)>/', $html ) );
+
+$catalog = make_catalog();
+$catalog->getCachedCourses(
+	array(
+		'subjectOrDept' => 'dept',
+		'department'    => 'lit</acad_org><subject>cse',
+		'subject'       => '',
+	)
+);
+check( 'department attribute cannot inject elements into the feed request XML', false === strpos( $remote_requests[0]['args']['body'], '<subject>' ) );
+
 // WPM-36: a <label> with no form control inside it is an orphaned label (WAVE,
 // WCAG 1.3.1). The "Select a course title" hint is plain text, not a label.
 preg_match_all( '/<label\b[^>]*>(.*?)<\/label>/s', $html, $labels );

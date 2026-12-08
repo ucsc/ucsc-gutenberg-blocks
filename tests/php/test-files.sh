@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 PHP_TEST_FILES=(
+	tests/php/AccordionTest.php
 	tests/php/CampusDirectoryTest.php
 	tests/php/CampusDirectoryShortcodeTest.php
 	tests/php/CampusDirectoryTemplateTest.php

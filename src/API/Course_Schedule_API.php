@@ -25,6 +25,11 @@ class Course_Schedule_API {
 	private const CACHE_DURATION = 900;
 
 	/**
+	 * Allowed shape of a subject or department code (e.g. CSE, STAT)
+	 */
+	private const CODE_PATTERN = '/^[A-Za-z0-9_-]{1,16}$/';
+
+	/**
 	 * Initialize the API endpoints
 	 */
 	public function init(): void {
@@ -49,7 +54,7 @@ class Course_Schedule_API {
 		// Courses list endpoint
 		register_rest_route(
 			self::WP_NAMESPACE,
-			'/courses/(?P<term>[0-9]+)',
+			'/courses/(?P<term>[0-9]{4})',
 			[
 				'methods'             => 'GET',
 				'callback'            => [ $this, 'get_courses' ],
@@ -62,12 +67,14 @@ class Course_Schedule_API {
 						},
 					],
 					'subject' => [
-						'required' => false,
-						'type'     => 'string',
+						'required'          => false,
+						'type'              => 'string',
+						'validate_callback' => [ $this, 'is_valid_code' ],
 					],
 					'dept'    => [
-						'required' => false,
-						'type'     => 'string',
+						'required'          => false,
+						'type'              => 'string',
+						'validate_callback' => [ $this, 'is_valid_code' ],
 					],
 				],
 			]
@@ -76,7 +83,7 @@ class Course_Schedule_API {
 		// Course details endpoint
 		register_rest_route(
 			self::WP_NAMESPACE,
-			'/course/(?P<term>[0-9]+)/(?P<course>[0-9]+)',
+			'/course/(?P<term>[0-9]{4})/(?P<course>[0-9]{1,6})',
 			[
 				'methods'             => 'GET',
 				'callback'            => [ $this, 'get_course_details' ],
@@ -152,6 +159,16 @@ class Course_Schedule_API {
 		$term    = $request->get_param( 'term' );
 		$subject = $request->get_param( 'subject' );
 		$dept    = $request->get_param( 'dept' );
+
+		// An unfiltered request would pull the whole term's class list from
+		// PeopleSoft on every cache miss.
+		if ( ! $subject && ! $dept ) {
+			return new WP_Error(
+				'missing_filter',
+				'A subject or dept parameter is required',
+				[ 'status' => 400 ]
+			);
+		}
 
 		// Build query string
 		$query_params = [];
@@ -248,6 +265,16 @@ class Course_Schedule_API {
 		set_transient( $cache_key, $data, self::CACHE_DURATION );
 
 		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * Validate a subject or dept query parameter.
+	 *
+	 * @param mixed $param Parameter value.
+	 * @return bool
+	 */
+	public function is_valid_code( $param ): bool {
+		return is_string( $param ) && 1 === preg_match( self::CODE_PATTERN, $param );
 	}
 
 	/**

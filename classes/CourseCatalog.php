@@ -129,11 +129,11 @@ class CourseCatalog
         $queryStr = "";
         if ($subjectOrDept == 'dept') {
             $lowerTitle = strtolower($attributes['department'] ?? '---');
-            $queryStr = '<acad_org>' . $lowerTitle . '</acad_org>';
+            $queryStr = '<acad_org>' . htmlspecialchars($lowerTitle, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</acad_org>';
 
         } else {
             $lowerTitle = strtolower($attributes['subject'] ?? '---');
-            $queryStr = '<subject>' . $lowerTitle . '</subject>';
+            $queryStr = '<subject>' . htmlspecialchars($lowerTitle, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</subject>';
         }
         $cacheKey = 'course-catalog-' . $peopleSoftTarget['target'] . '-' . $lowerTitle . '-' . $subjectOrDept;
         $body = $this->shouldBypassCache() ? false : get_transient($cacheKey);
@@ -250,8 +250,8 @@ class CourseCatalog
             }
             // the class 'intsort' isn't really necessary at this point, in the future it could signal a type of sorting
             // the class 'secret' is used to include a value, but not display it. the name is such because 'hidden' was already used
-            echo '<tr class="pointer"><td>' . $course->subject . '  <span class="intsort">' .$course->catalog_nbr .'</span></td><td class="collapseExpandText">' . $course->title . '</td><td>' . $course->level . '<span class="secret">' . $lvlval . '</span></td><td>' . $course->units . ' Units</td></tr>';
-            echo '<tr class="hide"><td colspan="4"><p>' . $course->description . '</p></td></tr>';
+            echo '<tr class="pointer"><td>' . esc_html($course->subject) . '  <span class="intsort">' . esc_html($course->catalog_nbr) .'</span></td><td class="collapseExpandText">' . esc_html($course->title) . '</td><td>' . esc_html($course->level) . '<span class="secret">' . $lvlval . '</span></td><td>' . esc_html($course->units) . ' Units</td></tr>';
+            echo '<tr class="hide"><td colspan="4"><p>' . esc_html($course->description) . '</p></td></tr>';
         }
         echo '</tbody></table></div>';
 

@@ -24,9 +24,9 @@ class Accordion
 
   function theHTML($attributes, $content)
   {
-    $open = ($attributes['openOnPageLoad'] === true) ? 'open' : '';
+    $open = (($attributes['openOnPageLoad'] ?? false) === true) ? ' open' : '';
     return '<details class="ucsc-block-accordion"' . $open . '>
-              <summary>' . $attributes['title'] . '</summary>'
+              <summary>' . esc_html($attributes['title'] ?? '') . '</summary>'
               . $content .
            '</details>';
   }
