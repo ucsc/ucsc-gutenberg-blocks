@@ -289,6 +289,40 @@ $html_bad = render_class_schedule_template( ...array_merge( $args, array( '2" on
 check( 'casts the instance number to an integer before it reaches the markup', false === strpos( $html_bad, 'alert(1)' ) && false !== strpos( $html_bad, 'data-cs-instance="2"' ) );
 
 // ---------------------------------------------------------------------------
+// Wait list count in the Seats cell (WPM-263)
+// ---------------------------------------------------------------------------
+echo "\nwait list count in the Seats cell (WPM-263):\n";
+function render_one_seats_row( array $overrides ) {
+	return render_class_schedule_template(
+		array( course_fixture( $overrides ) ),
+		'2270',
+		terms_fixture(),
+		array( 'subjectOrDept' => 'dept', 'department' => 'CSE' )
+	);
+}
+
+$html_wl_full = render_one_seats_row( array( 'enrl_status' => 'Wait List', 'enrl_capacity' => 80, 'enrl_total' => 80, 'waitlist_total' => '14' ) );
+check( 'shows the wait list count under the seats of a full wait-listed class', 1 === preg_match( '/0 open<\/span> \/ 80 total<span class="waitlist-total"> 14 on wait list<\/span><\/span>/', $html_wl_full ) );
+
+$html_wl_open = render_one_seats_row( array( 'enrl_status' => 'Wait List', 'enrl_capacity' => 80, 'enrl_total' => 72, 'waitlist_total' => '14' ) );
+check( 'shows the wait list count even when the wait-listed class still shows open seats', false !== strpos( $html_wl_open, '8 open' ) && false !== strpos( $html_wl_open, '<span class="waitlist-total"> 14 on wait list</span>' ) );
+
+$html_wl_closed = render_one_seats_row( array( 'enrl_status' => 'Closed', 'enrl_capacity' => 80, 'enrl_total' => 80, 'waitlist_total' => '0' ) );
+check( 'shows no wait list line for a closed class with no wait list', false === strpos( $html_wl_closed, 'waitlist-total' ) );
+
+$html_wl_status_open = render_one_seats_row( array( 'enrl_status' => 'Open', 'waitlist_total' => '5' ) );
+check( 'shows no wait list line for an open class whatever its count', false === strpos( $html_wl_status_open, 'waitlist-total' ) );
+
+$html_wl_zero = render_one_seats_row( array( 'enrl_status' => 'Wait List', 'waitlist_total' => '0' ) );
+check( 'shows no wait list line when nobody is waiting', false === strpos( $html_wl_zero, 'waitlist-total' ) );
+
+$html_wl_missing = render_one_seats_row( array( 'enrl_status' => 'Wait List' ) );
+check( 'shows no wait list line when the count is missing', false === strpos( $html_wl_missing, 'waitlist-total' ) );
+
+$html_wl_xss = render_one_seats_row( array( 'enrl_status' => 'Wait List', 'waitlist_total' => '3<script>alert(1)</script>' ) );
+check( 'never renders markup from the wait list count', false === strpos( $html_wl_xss, '<script>' ) && false === strpos( $html_wl_xss, 'alert(1)' ) );
+
+// ---------------------------------------------------------------------------
 // Visible control labels (WPM-95) and the quarter Go button (WPM-111)
 // ---------------------------------------------------------------------------
 echo "\ntoolbar labels and Go button (WPM-95, WPM-111):\n";
