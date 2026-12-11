@@ -529,6 +529,11 @@ a.cancelled {
   padding-right: 3px;
 }
 
+/* Wait list count on its own line under the seat counts (WPM-263) */
+.seats .waitlist-total {
+  display: block;
+}
+
 /* Title link */
 .el-table .col-title a {
   color: #003C6C;
