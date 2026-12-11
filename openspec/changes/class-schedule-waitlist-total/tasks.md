@@ -12,4 +12,4 @@
 
 - [x] 3.1 Mutation check: break the gate (drop the status check, then the `> 0` check) and confirm a 1.1 test fails each time. Then restore it.
 - [x] 3.2 Run the full PHP and Jest tier in Docker once and confirm it passes.
-- [ ] 3.3 In the running wp-dev.ucsc stack, view a Class Schedule block for a department with wait-listed classes. Confirm the line shows under the seat counts, sorting and CSV behave as specified, and Open and Closed rows are unchanged.
+- [x] 3.3 In the running wp-dev.ucsc stack, view a Class Schedule block for a department with wait-listed classes. Confirm the line shows under the seat counts, sorting and CSV behave as specified, and Open and Closed rows are unchanged.
