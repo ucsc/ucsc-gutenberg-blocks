@@ -146,6 +146,7 @@ $cs_header_tabindex = function ($col) use ($default_columns) {
       <?php foreach ($courses as $course) : ?>
         <?php
           $available        = max(0, $course['enrl_capacity'] - $course['enrl_total']);
+          $waitlist_total   = (int) ($course['waitlist_total'] ?? 0);
           $status_text      = strtolower($course['enrl_status']);
           $status_class     = 'open';
           if (strpos($status_text, 'wait') !== false) {
@@ -184,7 +185,7 @@ $cs_header_tabindex = function ($col) use ($default_columns) {
             <a href="<?php echo esc_url($course_url); ?>"<?php if ($is_cancelled) echo ' class="cancelled"'; ?>><?php echo esc_html($course['title']); ?></a>
           </div></div>
           <div class="col-seats<?php echo $cs_hidden_class('seats'); ?>" role="cell"><div class="cell">
-            <span class="seats"><span class="available"><?php echo esc_html($available); ?> open</span> / <?php echo esc_html($course['enrl_capacity']); ?> total</span>
+            <span class="seats"><span class="available"><?php echo esc_html($available); ?> open</span> / <?php echo esc_html($course['enrl_capacity']); ?> total<?php if ($status_class === 'waitlist' && $waitlist_total > 0) : ?><span class="waitlist-total"> <?php echo esc_html($waitlist_total); ?> on wait list</span><?php endif; ?></span>
           </div></div>
           <div class="col-days<?php echo $cs_hidden_class('days'); ?>" role="cell"><div class="cell"><span><?php echo $is_cancelled ? 'Cancelled' : esc_html($course['meeting_days']); ?></span></div></div>
           <div class="col-time<?php echo $cs_hidden_class('time'); ?>" role="cell"><div class="cell"><span><?php echo esc_html($course['start_time'] . ' - ' . $course['end_time']); ?></span></div></div>

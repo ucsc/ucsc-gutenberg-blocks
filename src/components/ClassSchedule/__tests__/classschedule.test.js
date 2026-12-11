@@ -133,6 +133,13 @@ function classCountText() {
   return document.getElementById('classCount').textContent;
 }
 
+// Replace one row's Seats cell content with the markup the template renders.
+function setSeatsHTML(courseId, html) {
+  Array.from(document.querySelectorAll('.course-row'))
+    .find((row) => row.querySelector('.col-course-id').textContent.trim() === courseId)
+    .querySelector('.col-seats .cell').innerHTML = html;
+}
+
 function readBlob(blob) {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -210,6 +217,13 @@ describe('classschedule.js frontend', () => {
     it('sorts the seats column numerically by open seats', () => {
       window.sortClassSchedule(3);
       expect(bodyCourseIds()).toEqual(['CSE-101', 'CSE-150', 'CSE-20']);
+    });
+
+    it('sorts seats by open seats when a row carries the wait list line (WPM-263)', () => {
+      setSeatsHTML('CSE-150', '<span class="seats"><span class="available">0 open</span> / 30 total<span class="waitlist-total"> 14 on wait list</span></span>');
+      setSeatsHTML('CSE-101', '<span class="seats"><span class="available">2 open</span> / 50 total</span>');
+      window.sortClassSchedule(3);
+      expect(bodyCourseIds()).toEqual(['CSE-150', 'CSE-101', 'CSE-20']);
     });
 
     it('marks only the sorted column with aria-sort', () => {
@@ -419,6 +433,15 @@ describe('classschedule.js frontend', () => {
 
       const lines = (await readBlob(capturedBlob)).split('\n');
       expect(lines[1]).toBe('"CSE-101","\'=HYPERLINK(""http://x"",""y"")","0 open / 50 total","TTh"');
+    });
+
+    it('exports the wait list line as part of the Seats value (WPM-263)', async () => {
+      setSeatsHTML('CSE-101', '<span class="seats"><span class="available">0 open</span> / 50 total<span class="waitlist-total"> 14 on wait list</span></span>');
+      window.classScheduleSearch({ target: { value: 'cse-101' } });
+      window.classScheduleDownloadCSV();
+
+      const lines = (await readBlob(capturedBlob)).split('\n');
+      expect(lines[1]).toBe('"CSE-101","Algo ""Advanced""","0 open / 50 total 14 on wait list","TTh"');
     });
 
     it('names the file after the selected term', () => {
