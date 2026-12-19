@@ -10,6 +10,7 @@ PHP_TEST_FILES=(
 	tests/php/ClassScheduleQueryTermTest.php
 	tests/php/CourseDetailTemplateTest.php
 	tests/php/CourseCatalogTest.php
+	tests/php/CourseCatalogXssTest.php
 	tests/php/CourseScheduleAPITest.php
 	tests/php/SiteSettingsTest.php
 	tests/php/SiteSettingsAdminTest.php
