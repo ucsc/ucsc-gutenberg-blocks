@@ -19,22 +19,33 @@ The system SHALL register three public, unauthenticated GET routes under the
   by a `subject` or `dept` query parameter
 - `/course/{term}/{course}` — full detail for one numeric course within a term
 
-`term` and `course` route parameters MUST be numeric; requests with
-non-numeric values MUST NOT reach the PeopleSoft fetch. The route patterns
-themselves (`[0-9]+`) enforce this, so a non-numeric value matches no route;
-the per-argument `is_numeric` validators are a second, redundant guard.
+`term` MUST be 1–4 decimal digits and `course` MUST be 1–8 decimal digits;
+any other value MUST NOT reach the PeopleSoft fetch. The route patterns
+(`[0-9]{1,4}` and `[0-9]{1,8}`) enforce this for path values, and the
+per-argument validators and the route callbacks re-check the value
+`get_param()` returns, so a `term` or `course` passed in the query string
+(which overrides the path) is held to the same bound.
 
 `subject` and `dept` query values SHALL be sanitized and upper-cased before
-they are sent upstream or used in a cache key.
+they are sent upstream or used in a cache key, and MUST then be 1–8 ASCII
+letters or digits. Any other value is rejected with HTTP 400 and no
+PeopleSoft call is made.
 
 All PeopleSoft requests SHALL target the production environment
-(`PSFT_CSPRD`) with a 30-second timeout; there is no QA override.
+(`PSFT_CSPRD`) with a 10-second timeout; there is no QA override.
 
 #### Scenario: Non-numeric term is rejected
 
 - **WHEN** `/wp-json/ucsc/v1/courses/abc` is requested
 - **THEN** no route matches (404 `rest_no_route`) and no PeopleSoft call is
   made
+
+#### Scenario: Out-of-range codes are rejected
+
+- **WHEN** `/wp-json/ucsc/v1/courses/2262?subject=NOT%20A%20CODE` or
+  `/wp-json/ucsc/v1/courses/2262?term=12345678901234567890` is requested
+- **THEN** the request is rejected and no PeopleSoft call or transient write
+  is made
 
 #### Scenario: Course list can be filtered by subject or department
 
@@ -73,7 +84,10 @@ from PeopleSoft as a `WP_Error`, and SHALL treat a response body that fails to
 decode as JSON as a distinct `WP_Error`, so no caller ever receives a
 malformed or partial payload as if it were valid data.
 
-An error response MUST NOT be cached.
+An error response MUST NOT be cached as the route's payload. Instead the
+failure is remembered for 60 seconds under `<cache key>_error`, and a repeat
+of the same query within that time returns the same error without calling
+PeopleSoft again.
 
 **Known defect (CS-D1, WPM-210):** internal callers
 (`ClassSchedule::theHTML()`, `getCachedCourses()`, `course_detail_title()`,
@@ -88,7 +102,9 @@ so the suites pass on branches real WordPress never reaches.
 
 - **WHEN** the PeopleSoft endpoint is unreachable
 - **THEN** the WordPress REST route returns an error response
-- **AND** nothing is written to the transient cache for that request
+- **AND** nothing is written to the payload transient for that request
+- **AND** an immediate retry of the same request returns the remembered
+  error without calling PeopleSoft
 
 #### Scenario: Invalid JSON is not treated as valid data
 
