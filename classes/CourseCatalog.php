@@ -201,6 +201,14 @@ class CourseCatalog
         return $xmlBody;
     }
 
+    // Titles and descriptions can hold simple formatting, such as an italic species name.
+    // Keep only these tags, without attributes, and close any that were left open.
+    private function formattedText($text) {
+        $allowed = array('i' => array(), 'em' => array(), 'b' => array(), 'strong' => array(), 'sub' => array(), 'sup' => array());
+
+        return force_balance_tags(wp_kses((string) $text, $allowed));
+    }
+
     function theHTML($attributes) {
         ob_start();
         $courses = $this->getCachedCourses($attributes);
@@ -250,8 +258,8 @@ class CourseCatalog
             }
             // the class 'intsort' isn't really necessary at this point, in the future it could signal a type of sorting
             // the class 'secret' is used to include a value, but not display it. the name is such because 'hidden' was already used
-            echo '<tr class="pointer"><td>' . esc_html($course->subject) . '  <span class="intsort">' . esc_html($course->catalog_nbr) . '</span></td><td class="collapseExpandText">' . esc_html($course->title) . '</td><td>' . esc_html($course->level) . '<span class="secret">' . $lvlval . '</span></td><td>' . esc_html($course->units) . ' Units</td></tr>';
-            echo '<tr class="hide"><td colspan="4"><p>' . esc_html($course->description) . '</p></td></tr>';
+            echo '<tr class="pointer"><td>' . esc_html($course->subject) . '  <span class="intsort">' . esc_html($course->catalog_nbr) . '</span></td><td class="collapseExpandText">' . $this->formattedText($course->title) . '</td><td>' . esc_html($course->level) . '<span class="secret">' . $lvlval . '</span></td><td>' . esc_html($course->units) . ' Units</td></tr>';
+            echo '<tr class="hide"><td colspan="4"><p>' . $this->formattedText($course->description) . '</p></td></tr>';
         }
         echo '</tbody></table></div>';
 

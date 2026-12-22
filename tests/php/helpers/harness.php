@@ -142,6 +142,29 @@ if ( ! function_exists( 'esc_html' ) ) {
 		return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' );
 	}
 }
+// Like the real wp_kses(), this leaves the text inside a removed tag.
+if ( ! function_exists( 'wp_kses' ) ) {
+	function wp_kses( $value, $allowed ) {
+		return preg_replace_callback(
+			'#<(/?)([a-z0-9]+)\b[^>]*>#i',
+			function ( $tag ) use ( $allowed ) {
+				return isset( $allowed[ strtolower( $tag[2] ) ] ) ? '<' . $tag[1] . $tag[2] . '>' : '';
+			},
+			$value
+		);
+	}
+}
+// Closes tags left open at the end, which is all the tests need.
+if ( ! function_exists( 'force_balance_tags' ) ) {
+	function force_balance_tags( $value ) {
+		preg_match_all( '#<([a-z0-9]+)>#i', $value, $open );
+		preg_match_all( '#</([a-z0-9]+)>#i', $value, $closed );
+		foreach ( array_reverse( array_slice( $open[1], count( $closed[1] ) ) ) as $tag ) {
+			$value .= '</' . $tag . '>';
+		}
+		return $value;
+	}
+}
 if ( ! function_exists( 'esc_url' ) ) {
 	function esc_url( $value ) {
 		return esc_attr( $value );
