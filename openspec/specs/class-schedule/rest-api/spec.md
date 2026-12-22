@@ -112,25 +112,6 @@ so the suites pass on branches real WordPress never reaches.
 - **THEN** the route returns a JSON-decode error
 - **AND** the invalid body is not cached
 
-### Requirement: Per-client limit on uncached PeopleSoft lookups
-
-The courses and course-detail routes SHALL each allow one client at most 8
-cache misses that call PeopleSoft per 5-minute window. Further misses in that
-window return HTTP 429 `rate_limited` without calling PeopleSoft; cache hits
-are never limited. A client is its `REMOTE_ADDR`, with IPv6 addresses grouped
-by /64. The counter is incremented atomically (persistent object cache
-increment, or a single `INSERT ... ON DUPLICATE KEY UPDATE` on the options
-table) so parallel requests cannot all pass the check.
-
-Internal callers that use `rest_do_request()` during a page render are
-counted against the visitor who requested the page.
-
-#### Scenario: One client cannot fan out uncached lookups
-
-- **WHEN** one client requests 40 different subjects for the same term
-- **THEN** at most 8 of them call PeopleSoft and the rest return 429
-- **AND** another client can still fetch an uncached subject
-
 #### Scenario: Internal caller receives the error as a response object (known defect CS-D1)
 
 - **WHEN** `ClassSchedule::theHTML()` calls the courses route through

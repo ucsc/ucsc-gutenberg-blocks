@@ -41,21 +41,6 @@ class Course_Schedule_API {
 	private const PS_TIMEOUT = 10;
 
 	/**
-	 * Uncached PeopleSoft lookups one client may trigger per route per window
-	 */
-	private const MAX_UPSTREAM_PER_CLIENT = 8;
-
-	/**
-	 * Rate-limit window in seconds
-	 */
-	private const RATE_WINDOW = 300;
-
-	/**
-	 * Object cache group for rate-limit counters
-	 */
-	private const RATE_CACHE_GROUP = 'ucsc_ps_rate';
-
-	/**
 	 * Term codes are short numbers such as 2262.
 	 */
 	private const TERM_PATTERN = '[0-9]{1,4}';
@@ -161,8 +146,7 @@ class Course_Schedule_API {
 		return $this->fetch_cached(
 			'ucsc_ps_terms',
 			self::PS_BASE_URL . '/SCX_CLASS_TERMS.v1',
-			'terms',
-			null
+			'terms'
 		);
 	}
 
@@ -202,8 +186,7 @@ class Course_Schedule_API {
 		return $this->fetch_cached(
 			'ucsc_ps_courses_' . md5( $term . $query_string ),
 			$url,
-			'courses',
-			'list'
+			'courses'
 		);
 	}
 
@@ -229,8 +212,7 @@ class Course_Schedule_API {
 		return $this->fetch_cached(
 			'ucsc_ps_course_' . $term . '_' . $course,
 			self::PS_BASE_URL . '/SCX_CLASS_DETAIL.v1/' . $term . '/' . $course,
-			'course details',
-			'detail'
+			'course details'
 		);
 	}
 
@@ -238,16 +220,14 @@ class Course_Schedule_API {
 	 * Serve a PeopleSoft lookup from cache, or fetch and cache it.
 	 *
 	 * Successful payloads are cached for CACHE_DURATION and failures for
-	 * ERROR_CACHE_DURATION, so neither can be re-fetched on demand. A cache
-	 * miss on a rate-limited bucket spends one of the client's lookups first.
+	 * ERROR_CACHE_DURATION, so neither can be re-fetched on demand.
 	 *
-	 * @param string      $cache_key   Transient key for the payload.
-	 * @param string      $url         PeopleSoft URL.
-	 * @param string      $label       Human-readable label for error messages.
-	 * @param string|null $rate_bucket Rate-limit bucket, or null for none.
+	 * @param string $cache_key   Transient key for the payload.
+	 * @param string $url         PeopleSoft URL.
+	 * @param string $label       Human-readable label for error messages.
 	 * @return WP_REST_Response|WP_Error
 	 */
-	private function fetch_cached( string $cache_key, string $url, string $label, ?string $rate_bucket ) {
+	private function fetch_cached( string $cache_key, string $url, string $label ) {
 		$cached = get_transient( $cache_key );
 		if ( false !== $cached ) {
 			return rest_ensure_response( $cached );
@@ -260,14 +240,6 @@ class Course_Schedule_API {
 				(string) ( $failure['code'] ?? 'api_error' ),
 				(string) ( $failure['message'] ?? 'PeopleSoft API is temporarily unavailable' ),
 				[ 'status' => (int) ( $failure['status'] ?? 502 ) ]
-			);
-		}
-
-		if ( null !== $rate_bucket && ! $this->claim_upstream_slot( $rate_bucket ) ) {
-			return new WP_Error(
-				'rate_limited',
-				'Too many uncached course lookups. Please try again later.',
-				[ 'status' => 429 ]
 			);
 		}
 
@@ -347,99 +319,6 @@ class Course_Schedule_API {
 		}
 
 		return null;
-	}
-
-	/**
-	 * Spend one of the current client's uncached lookups for this window.
-	 *
-	 * @param string $bucket Rate-limit bucket.
-	 * @return bool True when the client is still within its budget.
-	 */
-	private function claim_upstream_slot( string $bucket ): bool {
-		$window = (int) floor( time() / self::RATE_WINDOW );
-		$key    = 'ucsc_ps_rl_' . $bucket . '_' . md5( self::client_id() ) . '_' . $window;
-
-		return $this->increment_rate_counter( $key ) <= self::MAX_UPSTREAM_PER_CLIENT;
-	}
-
-	/**
-	 * Atomically increment a rate-limit counter and return its new value.
-	 *
-	 * Parallel requests must not all read the same count, so this uses an
-	 * atomic increment: the persistent object cache when one is configured,
-	 * otherwise a single INSERT ... ON DUPLICATE KEY UPDATE on the options
-	 * table. The counter is stored as an expiring transient so WordPress's
-	 * expired-transient cleanup removes it.
-	 *
-	 * @param string $key Counter key.
-	 * @return int Counter value after the increment.
-	 */
-	private function increment_rate_counter( string $key ): int {
-		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
-			wp_cache_add( $key, 0, self::RATE_CACHE_GROUP, self::RATE_WINDOW );
-			$count = wp_cache_incr( $key, 1, self::RATE_CACHE_GROUP );
-			if ( false !== $count ) {
-				return (int) $count;
-			}
-		}
-
-		global $wpdb;
-		if ( $wpdb instanceof wpdb ) {
-			$wpdb->query(
-				$wpdb->prepare(
-					"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
-					'_transient_timeout_' . $key,
-					(string) ( time() + self::RATE_WINDOW )
-				)
-			);
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '1', 'no') ON DUPLICATE KEY UPDATE option_value = LAST_INSERT_ID(option_value + 1)",
-					'_transient_' . $key
-				)
-			);
-			if ( 1 === $updated ) {
-				return 1;
-			}
-			if ( false !== $updated ) {
-				return (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
-			}
-		}
-
-		$count = (int) get_transient( $key ) + 1;
-		set_transient( $key, $count, self::RATE_WINDOW );
-
-		return $count;
-	}
-
-	/**
-	 * Identify the requesting client for rate limiting.
-	 *
-	 * IPv6 clients are grouped by /64, the smallest block an end user is
-	 * normally assigned, so rotating addresses within it does not reset the
-	 * budget.
-	 *
-	 * @return string
-	 */
-	private static function client_id(): string {
-		$address = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
-		if ( false === filter_var( $address, FILTER_VALIDATE_IP ) ) {
-			return 'unknown';
-		}
-
-		$packed = inet_pton( $address );
-		if ( false === $packed ) {
-			return 'unknown';
-		}
-
-		if ( 16 === strlen( $packed ) ) {
-			$v4_mapped_prefix = str_repeat( "\0", 10 ) . "\xff\xff";
-			$packed           = 0 === strncmp( $packed, $v4_mapped_prefix, 12 )
-				? substr( $packed, 12 )
-				: substr( $packed, 0, 8 );
-		}
-
-		return bin2hex( $packed );
 	}
 
 	/**
